@@ -492,6 +492,21 @@ body { overflow:hidden; background:#07080d; font-family:'Segoe UI', Tahoma, Gene
 @media(max-height:760px) and (min-width:701px){.menu-top{padding-top:15px}.menu-layout{padding:8px 0}.menu-kicker{margin-bottom:12px}#menu h1{font-size:clamp(48px,6.5vw,78px);margin-bottom:13px}.menu-sub{margin-bottom:14px}.menu-stats{margin-bottom:12px}.menu-stats .stat{padding:8px 16px}.profile-card{padding:12px 18px}.unlock-preview{margin-top:8px;padding-top:8px}.menu-nav{padding-bottom:8px}.mbtn{min-height:72px;padding:10px}.menu-foot{padding-bottom:9px}}
 @media(prefers-reduced-motion:reduce){#menu *,#menu *:before,#menu *:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
 
+
+/* Онлайн-команды: визуальная индикация и счёт матча */
+#teamHud {
+  position:absolute; top:16px; left:50%; transform:translateX(-50%); z-index:30;
+  display:flex; align-items:center; gap:14px; padding:9px 16px;
+  border:1px solid rgba(148,163,184,.35); border-radius:12px;
+  background:rgba(8,13,24,.88); color:#f8fafc; font:800 13px/1 Arial,sans-serif;
+  box-shadow:0 6px 22px rgba(0,0,0,.3); pointer-events:none;
+}
+#teamHud[hidden] { display:none !important; }
+#teamHud #teamLocal { color:#60a5fa; letter-spacing:1.2px; }
+#teamHud #teamRemote { color:#f87171; letter-spacing:1.2px; }
+#teamHud #teamScore { font:900 20px/1 monospace; color:#fff; }
+#teamHud small { color:#94a3b8; font-size:9px; letter-spacing:1px; }
+
 </style>
 </head>
 <body>
@@ -627,6 +642,12 @@ body { overflow:hidden; background:#07080d; font-family:'Segoe UI', Tahoma, Gene
     Убийства: <b id="kills">0</b><br>
     Серия: <b id="streak">0</b><br>
     Врагов живо: <b id="alive">0</b>
+  </div>
+  <div id="teamHud" aria-live="polite" hidden>
+    <span id="teamLocal">BLUE</span>
+    <b id="teamScore">0 : 0</b>
+    <span id="teamRemote">RED</span>
+    <small id="teamRole">ВАША КОМАНДА</small>
   </div>
   <div id="wh" class="off">WALLHACK: ВЫКЛ</div>
   <div id="levelHud">УРОВЕНЬ 1 · XP: 0</div>
@@ -1033,6 +1054,21 @@ function closeOverlay(id) { const el = document.getElementById(id); if (el) el.c
 let matchActive = false;
 let onlineMode = false, onlineSocket = null, onlineRoom = null, onlinePlayerId = null, remotePlayer = null;
 let onlineLastSend = 0, remoteState = null, onlinePending = false;
+let localTeam = 'blue', remoteTeam = 'red';
+let onlineScore = { blue: 0, red: 0 };
+function updateTeamHud() {
+  const hud = document.getElementById('teamHud');
+  if (!hud) return;
+  hud.hidden = !onlineMode;
+  const local = document.getElementById('teamLocal');
+  const remote = document.getElementById('teamRemote');
+  const score = document.getElementById('teamScore');
+  const role = document.getElementById('teamRole');
+  if (local) local.textContent = localTeam === 'blue' ? 'BLUE' : 'RED';
+  if (remote) remote.textContent = remoteTeam === 'blue' ? 'BLUE' : 'RED';
+  if (score) score.textContent = `${onlineScore.blue} : ${onlineScore.red}`;
+  if (role) role.textContent = `ВЫ: ${localTeam === 'blue' ? 'СИНЯЯ' : 'КРАСНАЯ'} КОМАНДА`;
+}
 function onlineStatus(message, good=false) { const el=document.getElementById('onlineStatus'); if(el){el.textContent=(good?'● ':'● ')+message;el.style.color=good?'#34d399':'#fbbf24';} }
 function connectOnline() {
   if (onlineSocket && onlineSocket.connected) return Promise.resolve(onlineSocket);
@@ -1044,10 +1080,11 @@ function connectOnline() {
     const timer=setTimeout(()=>{onlineStatus('СЕРВЕР НЕ ОТВЕЧАЕТ');reject(new Error('Нет соединения с сервером'));},8500);
     socket.once('connect',()=>{clearTimeout(timer);onlinePlayerId=socket.id;onlineStatus('СЕРВЕР ДОСТУПЕН',true);resolve(socket);});
     socket.once('connect_error',err=>{clearTimeout(timer);onlineStatus('ОШИБКА ПОДКЛЮЧЕНИЯ: '+err.message);reject(err);});
-    socket.on('disconnect',()=>{onlineStatus('СОЕДИНЕНИЕ ПОТЕРЯНО');onlineRoom=null;onlineMode=false;});
+    socket.on('disconnect',()=>{onlineStatus('СОЕДИНЕНИЕ ПОТЕРЯНО');onlineRoom=null;onlineMode=false;updateTeamHud();});
     socket.on('roomCreated',d=>{onlineRoom=d.code;document.getElementById('roomCodeBox').hidden=false;document.getElementById('roomCodeText').textContent=d.code;onlineStatus('КОМНАТА СОЗДАНА · ОЖИДАНИЕ ИГРОКА',true);});
     socket.on('waiting',()=>onlineStatus('ПОИСК СОПЕРНИКА…'));
-    socket.on('matchFound',d=>{onlineRoom=d.code;onlineMode=true;onlinePending=false;remoteState=null;onlineStatus('СОПЕРНИК НАЙДЕН · '+d.opponentName,true);document.getElementById('roomCodeBox').hidden=false;document.getElementById('roomCodeText').textContent=d.code;startMatch();showToast('ОНЛАЙН МАТЧ НАЧАЛСЯ');});
+    socket.on('matchFound',d=>{onlineRoom=d.code;onlineMode=true;onlinePending=false;remoteState=null;localTeam=d.team==='red'?'red':'blue';remoteTeam=localTeam==='blue'?'red':'blue';onlineScore=d.score||{blue:0,red:0};onlineStatus('СОПЕРНИК НАЙДЕН · '+d.opponentName,true);document.getElementById('roomCodeBox').hidden=false;document.getElementById('roomCodeText').textContent=d.code;updateTeamHud();startMatch();showToast('ОНЛАЙН МАТЧ НАЧАЛСЯ');});
+    socket.on('scoreUpdate',score=>{onlineScore=score||onlineScore;updateTeamHud();if(scoreboardOpen)renderScoreboard();});
     socket.on('opponentState',d=>{remoteState=d; if(remotePlayer){remotePlayer.mesh.position.set(d.x,0,d.z);remotePlayer.mesh.rotation.y=d.yaw||0;remotePlayer.hp=d.hp??100;remotePlayer.alive=(d.hp??100)>0;remotePlayer.mesh.visible=remotePlayer.alive;}});
     socket.on('opponentLeft',()=>{onlineStatus('СОПЕРНИК ОТКЛЮЧИЛСЯ');showToast('СОПЕРНИК ПОКИНУЛ МАТЧ');});
     socket.on('youWereHit',d=>{playerHP=Math.max(0,d.hp);updateHP();dmgAlpha=.8;if(playerHP<=0){deaths++;playerHP=100;playerPos.set(0,1.6,15);vx=0;vz=0;onlineSocket?.emit('respawn');updateHP();showToast('ТЫ ПРОИГРАЛ ПЕРЕСТРЕЛКУ');}});
@@ -1064,7 +1101,7 @@ document.getElementById('createRoomBtn').onclick=()=>onlineStart('create');
 document.getElementById('quickMatchBtn').onclick=()=>onlineStart('quick');
 document.getElementById('joinRoomBtn').onclick=()=>onlineStart('join');
 document.getElementById('copyRoomCodeBtn').onclick=()=>{const c=document.getElementById('roomCodeText').textContent;if(navigator.clipboard?.writeText)navigator.clipboard.writeText(c).then(()=>showToast('КОД СКОПИРОВАН'));};
-document.getElementById('leaveOnlineBtn').onclick=()=>{if(onlineSocket)onlineSocket.emit('leaveRoom');onlineMode=false;onlineRoom=null;onlinePending=false;if(remotePlayer){scene.remove(remotePlayer.mesh);remotePlayer=null;}onlineStatus('ВЫ ОТКЛЮЧИЛИСЬ');};
+document.getElementById('leaveOnlineBtn').onclick=()=>{if(onlineSocket)onlineSocket.emit('leaveRoom');onlineMode=false;onlineRoom=null;onlinePending=false;updateTeamHud();if(remotePlayer){scene.remove(remotePlayer.mesh);remotePlayer=null;}onlineStatus('ВЫ ОТКЛЮЧИЛИСЬ');};
 function returnToMainMenu() {
   matchActive = false;
   cheatMenuOpen = false;
@@ -1095,11 +1132,32 @@ function returnToMainMenu() {
 
 function startMatch() {
   actx.resume();
-  if (onlineMode && !remotePlayer) { const rb=createBot(20,0); const idx=bots.indexOf(rb); if(idx>=0)bots.splice(idx,1); rb.name='СОПЕРНИК'; rb.speed=0; rb.hp=100; rb.mesh.material && (rb.mesh.material.color=0x38bdf8); rb.mats.forEach(m=>m.color.setHex(0x2563eb)); remotePlayer=rb; }
-  if (onlineMode) { bots.forEach(b=>{b.mesh.visible=false;}); }
+  if (onlineMode && !remotePlayer) {
+    const rb=createBot(20,0);
+    const idx=bots.indexOf(rb); if(idx>=0) bots.splice(idx,1);
+    rb.name='СОПЕРНИК'; rb.speed=0; rb.hp=100;
+    const opponentColor = remoteTeam === 'red' ? 0xef4444 : 0x2563eb;
+    rb.mats.forEach(m=>m.color.setHex(opponentColor));
+    remotePlayer=rb;
+  }
+  if (onlineMode) {
+    bots.forEach(b=>{b.alive=false;b.mesh.visible=false;});
+    updateTeamHud();
+  } else {
+    bots.forEach(b=>{
+      if (!b.alive) { b.alive=true; b.hp=100; }
+      b.mesh.visible=true;
+    });
+    updateTeamHud();
+  }
 
   matchActive = true;
-  yaw = 0;
+  if (onlineMode) {
+    playerPos.set(0, 1.6, localTeam === 'blue' ? 15 : -15);
+    camera.position.copy(playerPos);
+    vx = 0; vz = 0;
+  }
+  yaw = onlineMode && localTeam === 'red' ? Math.PI : 0;
   pitch = 0;
   aimPunchP = 0; aimPunchY = 0; viewPunchP = 0; viewPunchY = 0;
   camera.up.set(0, 1, 0);
@@ -2032,6 +2090,7 @@ function killBot(bot, wepName = 'AWP', killMeta = {}) {
   spawnSparks(headPos, 0xffe566, 22);
   if (killStreak >= 2) showStreak(Math.min(7, killStreak));
   setTimeout(() => {
+    if (onlineMode) { bot.alive = false; bot.mesh.visible = false; return; }
     const sp = spawns[Math.floor(Math.random() * spawns.length)];
     bot.mesh.position.set(sp[0], 0, sp[1]);
     bot.hp = 100;
@@ -2376,15 +2435,31 @@ function renderScoreboard() {
   const scoreT = document.getElementById('sbScoreT');
   const mapInfo = document.getElementById('sbMapInfo');
   const pStats = document.getElementById('sbPlayerStats');
-  if (scoreCT) scoreCT.textContent = String(kills);
-  if (scoreT) scoreT.textContent = String(botKillsSum);
-  if (mapInfo) mapInfo.textContent = `DUST ARENA · LVL ${gameLevel}`;
+  if (onlineMode) {
+    if (scoreCT) scoreCT.textContent = String(onlineScore.blue);
+    if (scoreT) scoreT.textContent = String(onlineScore.red);
+    const ctLabel = document.querySelector('.sb-ct');
+    const tLabel = document.querySelector('.sb-t');
+    if (ctLabel) ctLabel.firstChild.textContent = 'BLUE ';
+    if (tLabel) tLabel.lastChild.textContent = ' RED';
+    if (mapInfo) mapInfo.textContent = `ONLINE 1V1 · ${localTeam.toUpperCase()} TEAM`;
+  } else {
+    if (scoreCT) scoreCT.textContent = String(kills);
+    if (scoreT) scoreT.textContent = String(botKillsSum);
+    const ctLabel = document.querySelector('.sb-ct');
+    const tLabel = document.querySelector('.sb-t');
+    if (ctLabel) ctLabel.firstChild.textContent = 'CT ';
+    if (tLabel) tLabel.lastChild.textContent = ' T';
+    if (mapInfo) mapInfo.textContent = `DUST ARENA · LVL ${gameLevel}`;
+  }
   const kdYou = deaths > 0 ? (kills / deaths).toFixed(2) : kills.toFixed(2);
   if (pStats) pStats.textContent = `ВЫ: ${kills} K / ${deaths} D · HS: ${headshots} · K/D: ${kdYou}`;
 
+  const localTag = onlineMode ? (localTeam === 'blue' ? 'BLUE' : 'RED') : 'CT';
+  const remoteTag = remoteTeam === 'blue' ? 'BLUE' : 'RED';
   const rows = [
     `<tr class="sb-row-you">
-      <td>YOU <span class="sb-tag ct">CT</span></td>
+      <td>YOU <span class="sb-tag ct">${localTag}</span></td>
       <td class="num">${kills}</td>
       <td class="num">${deaths}</td>
       <td class="num">${headshots}</td>
@@ -2392,7 +2467,11 @@ function renderScoreboard() {
       <td class="num">${kdYou}</td>
     </tr>`
   ];
-  const sortedBots = [...bots].sort((a, b) => (b.kills || 0) - (a.kills || 0) || (a.deaths || 0) - (b.deaths || 0));
+  if (onlineMode && remoteState) {
+    const opponentName = String(remoteState.name || 'СОПЕРНИК').replace(/[<>]/g, '');
+    rows.push(`<tr class="sb-row-t"><td>${opponentName} <span class="sb-tag t">${remoteTag}</span></td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">${Math.max(0, Math.round(remoteState.hp ?? 100))}</td><td class="num">0.00</td></tr>`);
+  }
+  const sortedBots = onlineMode ? [] : [...bots].sort((a, b) => (b.kills || 0) - (a.kills || 0) || (a.deaths || 0) - (b.deaths || 0));
   for (const b of sortedBots) {
     const bd = b.deaths || 0;
     const bk = b.kills || 0;
@@ -2715,7 +2794,7 @@ function animate() {
     runRagebot();
     let alive = 0;
     const px = playerPos.x, pz = playerPos.z;
-    bots.forEach(bot => {
+    if (!onlineMode) bots.forEach(bot => {
       if (!bot.alive) return;
       alive++;
       let bx = bot.tx - bot.mesh.position.x, bz = bot.tz - bot.mesh.position.z;
