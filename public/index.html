@@ -907,7 +907,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8dc);
 scene.fog = new THREE.FogExp2(0x9ec5e6, 0.011);
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 140);
-camera.position.set(0, 1.6, 15);
+camera.position.set(0, 1.6, 20);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -1135,7 +1135,7 @@ let shakeAmp = 0;
 let targetFov = 62;
 let mouseSensitivity = 1;
 let hitFlash = 0;
-let playerPos = new THREE.Vector3(0, 1.6, 15);
+let playerPos = new THREE.Vector3(0, 1.6, 20);
 const menu = document.getElementById('menu');
 const hud = document.getElementById('hud');
 let startWeapon = 'ak';
@@ -1191,7 +1191,7 @@ function connectOnline() {
     socket.on('scoreUpdate',score=>{onlineScore=score||onlineScore;updateTeamHud();if(scoreboardOpen)renderScoreboard();});
     socket.on('opponentState',d=>{remoteState=d; if(remotePlayer){remotePlayer.mesh.position.set(d.x,0,d.z);remotePlayer.mesh.rotation.y=d.yaw||0;remotePlayer.hp=d.hp??100;remotePlayer.alive=(d.hp??100)>0;remotePlayer.mesh.visible=remotePlayer.alive;}});
     socket.on('opponentLeft',()=>{onlineStatus('СОПЕРНИК ОТКЛЮЧИЛСЯ');showToast('СОПЕРНИК ПОКИНУЛ МАТЧ');});
-    socket.on('youWereHit',d=>{playerHP=Math.max(0,d.hp);updateHP();dmgAlpha=.8;if(playerHP<=0){deaths++;playerHP=100;playerPos.set(0,1.6,15);vx=0;vz=0;onlineSocket?.emit('respawn');updateHP();showToast('ТЫ ПРОИГРАЛ ПЕРЕСТРЕЛКУ');}});
+    socket.on('youWereHit',d=>{playerHP=Math.max(0,d.hp);updateHP();dmgAlpha=.8;if(playerHP<=0){deaths++;playerHP=100;playerPos.set(onlineMode && localTeam === 'red' ? 5 : 0,1.6,onlineMode && localTeam === 'red' ? -15 : 20);vx=0;vz=0;onlineSocket?.emit('respawn');updateHP();showToast('ТЫ ПРОИГРАЛ ПЕРЕСТРЕЛКУ');}});
     socket.on('opponentRespawn',()=>{if(remotePlayer){remotePlayer.mesh.visible=true;remotePlayer.hp=100;}});
     socket.on('serverMessage',d=>showToast(d.text||'СЕТЕВОЕ СООБЩЕНИЕ'));
   });
@@ -1257,7 +1257,7 @@ function startMatch() {
 
   matchActive = true;
   if (onlineMode) {
-    playerPos.set(0, 1.6, localTeam === 'blue' ? 15 : -15);
+    playerPos.set(localTeam === 'blue' ? 0 : 5, 1.6, localTeam === 'blue' ? 20 : -15);
     camera.position.copy(playerPos);
     vx = 0; vz = 0;
   }
@@ -2943,7 +2943,7 @@ function animate() {
             if (playerHP <= 0) {
               deaths++;
               bot.kills = (bot.kills || 0) + 1;
-              playerPos.set(0, 1.6, 15);
+              playerPos.set(onlineMode && localTeam === 'red' ? 5 : 0, 1.6, onlineMode && localTeam === 'red' ? -15 : 20);
               camera.position.copy(playerPos);
               vx = 0; vz = 0;
               playerHP = 100;
