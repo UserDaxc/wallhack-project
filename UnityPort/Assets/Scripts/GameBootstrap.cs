@@ -57,8 +57,9 @@ public class GameBootstrap : MonoBehaviour
         bot.name = "Enemy Bot";
         bot.transform.position = position;
         bot.transform.localScale = new Vector3(.85f, 1f, .85f);
-        bot.renderer.material = new Material(Shader.Find("Diffuse"));
-        bot.renderer.material.color = new Color(.65f, .18f, .22f);
+        Renderer botRenderer = bot.GetComponent<Renderer>();
+        botRenderer.material = new Material(Shader.Find("Diffuse"));
+        botRenderer.material.color = new Color(.65f, .18f, .22f);
         bot.AddComponent<BotAI>();
     }
 
