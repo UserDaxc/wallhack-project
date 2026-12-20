@@ -2370,84 +2370,70 @@ function toggleWH() {
 const chamsRaycaster = new THREE.Raycaster();
 const chamsWorldPoint = new THREE.Vector3();
 const chamsDirection = new THREE.Vector3();
-const chamsLocalSamples = [
-  [0, 0, 0], [-0.32, 0, 0], [0.32, 0, 0],
-  [0, 0.32, 0], [0, -0.32, 0], [0, 0, -0.32], [0, 0, 0.32]
+const chamsBoxCenter = new THREE.Vector3();
+const chamsBoxSize = new THREE.Vector3();
+const chamsSampleOffsets = [
+  [0, 0],
+  [-0.34, 0],
+  [0.34, 0]
 ];
-function isBotPartOccluded(mesh) {
-  mesh.updateWorldMatrix(true, false);
-  const box = mesh.geometry.boundingBox || (mesh.geometry.computeBoundingBox(), mesh.geometry.boundingBox);
-  const center = box.getCenter(new THREE.Vector3());
-  const size = box.getSize(new THREE.Vector3());
-  const samples = [
-    center,
-    new THREE.Vector3(center.x - size.x * 0.38, center.y, center.z),
-    new THREE.Vector3(center.x + size.x * 0.38, center.y, center.z),
-    new THREE.Vector3(center.x, center.y - size.y * 0.38, center.z),
-    new THREE.Vector3(center.x, center.y + size.y * 0.38, center.z),
-    new THREE.Vector3(center.x, center.y, center.z - size.z * 0.38),
-    new THREE.Vector3(center.x, center.y, center.z + size.z * 0.38)
-  ];
-  for (const localPoint of samples) {
-    chamsWorldPoint.copy(localPoint);
-    mesh.localToWorld(chamsWorldPoint);
-    chamsDirection.subVectors(chamsWorldPoint, camera.position);
-    const distance = chamsDirection.length();
-    if (distance < 0.1) continue;
-    chamsDirection.normalize();
-    chamsRaycaster.set(camera.position, chamsDirection);
-    chamsRaycaster.near = 0.05;
-    chamsRaycaster.far = Math.max(0.05, distance - 0.08);
-    if (chamsRaycaster.intersectObjects(wallMeshes, false).length > 0) return true;
-  }
-  return false;
-}
 function isBotPartVisible(mesh) {
   mesh.updateWorldMatrix(true, false);
-  const box = mesh.geometry.boundingBox || (mesh.geometry.computeBoundingBox(), mesh.geometry.boundingBox);
-  const center = box.getCenter(new THREE.Vector3());
-  const size = box.getSize(new THREE.Vector3());
-  const samples = [
-    center,
-    new THREE.Vector3(center.x - size.x * 0.38, center.y, center.z),
-    new THREE.Vector3(center.x + size.x * 0.38, center.y, center.z),
-    new THREE.Vector3(center.x, center.y - size.y * 0.38, center.z),
-    new THREE.Vector3(center.x, center.y + size.y * 0.38, center.z),
-    new THREE.Vector3(center.x, center.y, center.z - size.z * 0.38),
-    new THREE.Vector3(center.x, center.y, center.z + size.z * 0.38)
-  ];
+  const geometry = mesh.geometry;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  geometry.boundingBox.getCenter(chamsBoxCenter);
+  geometry.boundingBox.getSize(chamsBoxSize);
+
+  // Три точки вместо семи: центральная и две по вертикали.
   let visibleSamples = 0;
-  for (const localPoint of samples) {
-    chamsWorldPoint.copy(localPoint);
+  for (let i = 0; i < chamsSampleOffsets.length; i++) {
+    const offset = chamsSampleOffsets[i];
+    chamsWorldPoint.set(
+      chamsBoxCenter.x,
+      chamsBoxCenter.y + chamsBoxSize.y * offset[1],
+      chamsBoxCenter.z + chamsBoxSize.z * offset[0]
+    );
     mesh.localToWorld(chamsWorldPoint);
     chamsDirection.subVectors(chamsWorldPoint, camera.position);
     const distance = chamsDirection.length();
-    if (distance < 0.1) continue;
-    chamsDirection.normalize();
+    if (distance < 0.1) { visibleSamples++; continue; }
+    chamsDirection.multiplyScalar(1 / distance);
     chamsRaycaster.set(camera.position, chamsDirection);
     chamsRaycaster.near = 0.05;
     chamsRaycaster.far = Math.max(0.05, distance - 0.08);
-    if (chamsRaycaster.intersectObjects(wallMeshes, false).length === 0) visibleSamples++;
+    if (chamsRaycaster.intersectObjects(wallMeshes, false).length === 0) {
+      visibleSamples++;
+      if (visibleSamples >= 2) return true;
+    } else if (i - visibleSamples >= 1) {
+      return false;
+    }
   }
-  return visibleSamples >= Math.ceil(samples.length / 2);
+  return visibleSamples >= 2;
 }
 function applyBotChams(bot) {
   if (!wallhack) { setWH(bot, false); return; }
   if (!occludedOnly) { setWH(bot, true); return; }
 
-  // Если видно не меньше половины частей модели — полностью отключаем Chams.
-  const visibleParts = bot.partMeshes.filter(mesh => isBotPartVisible(mesh)).length;
-  if (visibleParts >= Math.ceil(bot.partMeshes.length / 2)) {
-    setWH(bot, false);
-    return;
+  // Считаем видимость каждой части один раз и переиспользуем результат.
+  const states = [];
+  let visibleParts = 0;
+  for (let i = 0; i < bot.partMeshes.length; i++) {
+    const visible = isBotPartVisible(bot.partMeshes[i]);
+    if (visible) visibleParts++;
+    states.push(!visible);
   }
 
-  // Пока видна меньшая часть модели, подсвечиваем только скрытые за стеной части.
-  const states = bot.partMeshes.map(mesh => !isBotPartVisible(mesh));
-  setWH(bot, states);
+  // При видимой половине модели полностью выключаем Chams.
+  if (visibleParts >= Math.ceil(bot.partMeshes.length / 2)) {
+    setWH(bot, false);
+  } else {
+    setWH(bot, states);
+  }
 }
 function setWH(bot, on) {
   const states = Array.isArray(on) ? on : bot.mats.map(() => !!on);
+  const stateKey = states.join('');
+  if (bot._chamsOn === stateKey) return;
   bot.mats.forEach((m, i) => {
     if (states[i]) {
       m.color.setHex(chamsColor);
@@ -2468,7 +2454,7 @@ function setWH(bot, on) {
   });
   bot.mesh.renderOrder = states.some(Boolean) ? 999 : 0;
   bot.partMeshes.forEach((mesh, i) => { mesh.renderOrder = states[i] ? 999 : 0; });
-  bot._chamsOn = states.join('');
+  bot._chamsOn = stateKey;
 }
 
 // ========== 2D BOX ESP RENDERER ==========
@@ -2684,6 +2670,7 @@ function renderScoreboard() {
 // ========== MAIN LOOP ==========
 const clock = new THREE.Clock();
 let dmgAlpha = 0;
+let chamsUpdateTimer = 0;
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -3050,10 +3037,14 @@ function animate() {
     document.getElementById('alive').textContent = alive;
     if (scoreboardOpen) renderScoreboard();
     if (wallhack && occludedOnly) {
-      bots.forEach(bot => {
-        if (!bot.alive) return;
-        applyBotChams(bot);
-      });
+      chamsUpdateTimer += dt;
+      if (chamsUpdateTimer >= 0.12) {
+        chamsUpdateTimer = 0;
+        bots.forEach(bot => {
+          if (!bot.alive) return;
+          applyBotChams(bot);
+        });
+      }
     }
     drawESP();
   } else {
