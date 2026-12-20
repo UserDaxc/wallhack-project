@@ -42,7 +42,7 @@ public class GameBootstrap : MonoBehaviour
     {
         GameObject player = new GameObject("Player");
         player.tag = "Player";
-        player.transform.position = new Vector3(0, 1.2f, 22f);
+        player.transform.position = new Vector3(0, .05f, 22f);
         CharacterController cc = player.AddComponent<CharacterController>();
         cc.height = 1.8f;
         cc.radius = .35f;
