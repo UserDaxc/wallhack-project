@@ -901,20 +901,26 @@ const texSand = makeTexture('sand');
 texSand.repeat.set(18, 18);
 const texWall = makeTexture('wall');
 const texCrate = makeTexture('crate');
+if (THREE.SRGBColorSpace !== undefined) {
+  texSand.colorSpace = THREE.SRGBColorSpace;
+  texWall.colorSpace = THREE.SRGBColorSpace;
+  texCrate.colorSpace = THREE.SRGBColorSpace;
+}
 
 // ========== SCENE & LIGHTING ==========
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8dc);
-scene.fog = new THREE.FogExp2(0x9ec5e6, 0.011);
+scene.fog = new THREE.FogExp2(0x9ec5e6, 0.008);
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 140);
 camera.position.set(0, 1.6, 22);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+if (THREE.SRGBColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.24;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.18;
 document.body.appendChild(renderer.domElement);
 
 // Небосвод с градиентом
@@ -931,13 +937,13 @@ const skyMat = new THREE.ShaderMaterial({
 });
 scene.add(new THREE.Mesh(skyGeo, skyMat));
 
-const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x8c7355, 0.7);
+const hemiLight = new THREE.HemisphereLight(0xe4f1ff, 0x71604c, 0.88);
 scene.add(hemiLight);
-const sun = new THREE.DirectionalLight(0xfff5e0, 1.1);
+const sun = new THREE.DirectionalLight(0xfff2dc, 1.35);
 sun.position.set(18, 34, 14);
 sun.castShadow = true;
-sun.shadow.mapSize.width = 2048;
-sun.shadow.mapSize.height = 2048;
+sun.shadow.mapSize.width = 3072;
+sun.shadow.mapSize.height = 3072;
 sun.shadow.camera.near = 5;
 sun.shadow.camera.far = 90;
 const dCam = 32;
@@ -945,7 +951,9 @@ sun.shadow.camera.left = -dCam;
 sun.shadow.camera.right = dCam;
 sun.shadow.camera.top = dCam;
 sun.shadow.camera.bottom = -dCam;
-sun.shadow.bias = -0.0005;
+sun.shadow.bias = -0.00025;
+sun.shadow.normalBias = 0.025;
+sun.shadow.radius = 3;
 scene.add(sun);
 
 // ========== MAP: INDUSTRIAL YARD ==========
@@ -954,12 +962,12 @@ const wallMeshes = [];
 function addBox(x, y, z, w, h, d, color, type = 'wall') {
   let mat;
   if (type === 'crate') {
-    mat = new THREE.MeshStandardMaterial({ map: texCrate, color: 0xffffff, roughness: 0.85 });
+    mat = new THREE.MeshStandardMaterial({ map: texCrate, color: 0xffffff, roughness: 0.82, metalness: 0.04 });
   } else {
     const t = texWall.clone();
     t.needsUpdate = true;
     t.repeat.set(Math.max(1, Math.round(Math.max(w, d) / 4)), Math.max(1, Math.round(h / 3)));
-    mat = new THREE.MeshStandardMaterial({ map: t, color, roughness: 0.9 });
+    mat = new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 0.035, color, roughness: 0.88 });
   }
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
@@ -990,10 +998,11 @@ for (let y=0;y<512;y+=128) {
   concreteCtx.beginPath(); concreteCtx.moveTo(0,y); concreteCtx.lineTo(512,y); concreteCtx.stroke();
 }
 const concreteTex = new THREE.CanvasTexture(concreteTexCanvas);
+if (THREE.SRGBColorSpace !== undefined) concreteTex.colorSpace = THREE.SRGBColorSpace;
 concreteTex.wrapS = concreteTex.wrapT = THREE.RepeatWrapping;
 concreteTex.repeat.set(10,10);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(60,60),
-  new THREE.MeshStandardMaterial({map:concreteTex, color:0xffffff, roughness:.96}));
+  new THREE.MeshStandardMaterial({map:concreteTex, bumpMap:concreteTex, bumpScale:.075, color:0xffffff, roughness:.92, metalness:.025}));
 floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor); wallMeshes.push(floor);
 
 // Периметр промышленной площадки
