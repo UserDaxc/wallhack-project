@@ -83,7 +83,7 @@ public class PlayerController : MonoBehaviour
     public void Respawn()
     {
         health = 100f;
-        transform.position = new Vector3(0, 1.2f, 22f);
+        transform.position = new Vector3(0, .05f, 22f);
         verticalSpeed = 0;
     }
 }
