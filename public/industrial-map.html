@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WALLHACK FPS — INDUSTRIAL YARD</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:Segoe UI,Arial,sans-serif;color:#eaf1f8}
+#hud{position:fixed;inset:0;pointer-events:none}
+#title{position:absolute;top:22px;left:24px;padding:12px 16px;background:#101820c9;border-left:3px solid #ff4968;backdrop-filter:blur(8px)}
+#title b{display:block;font-size:13px;letter-spacing:3px;color:#ff6b83}
+#title span{font:10px monospace;color:#9eacba;letter-spacing:1px}
+#help{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);padding:10px 16px;background:#101820c9;border:1px solid #ffffff24;border-radius:6px;color:#cbd5e1;font:11px monospace;white-space:nowrap}
+#cross{position:absolute;left:50%;top:50%;width:14px;height:14px;transform:translate(-50%,-50%)}
+#cross:before,#cross:after{content:"";position:absolute;background:#d9f99d;box-shadow:0 0 7px #d9f99d}
+#cross:before{width:2px;height:14px;left:6px}#cross:after{height:2px;width:14px;top:6px}
+#start{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(#07111acc,#07111add);pointer-events:auto}
+#start button{padding:16px 26px;background:#d92349;border:1px solid #ff7188;color:white;font-weight:900;letter-spacing:2px;border-radius:5px;cursor:pointer}
+#start small{display:block;margin-top:12px;color:#aab7c6;text-align:center;font:11px monospace}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div id="title"><b>INDUSTRIAL YARD</b><span>MAP PREVIEW // BUILD 01</span></div>
+ <div id="cross"></div>
+ <div id="help">WASD — ДВИЖЕНИЕ · МЫШЬ — ОБЗОР · SPACE — ПРЫЖОК · ESC — МЕНЮ</div>
+</div>
+<div id="start"><div><button id="enter">ВОЙТИ НА КАРТУ</button><small>Кликни, чтобы захватить мышь</small></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9aa9b4);scene.fog=new THREE.Fog(0x9aa9b4,38,105);
+const camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.1,180);camera.rotation.order='YXZ';camera.position.set(0,1.7,22);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdcecff,0x353b3d,1.1));
+const sun=new THREE.DirectionalLight(0xffe6c2,2.1);sun.position.set(-18,34,16);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-42;sun.shadow.camera.right=42;sun.shadow.camera.top=42;sun.shadow.camera.bottom=-42;scene.add(sun);
+const mats={
+ concrete:new THREE.MeshStandardMaterial({color:0x626b70,roughness:.96}),
+ wall:new THREE.MeshStandardMaterial({color:0x7d8588,roughness:.9}),
+ dark:new THREE.MeshStandardMaterial({color:0x252d32,metalness:.65,roughness:.45}),
+ metal:new THREE.MeshStandardMaterial({color:0x87949a,metalness:.72,roughness:.34}),
+ orange:new THREE.MeshStandardMaterial({color:0xb9572b,roughness:.75}),
+ blue:new THREE.MeshStandardMaterial({color:0x315a70,roughness:.72}),
+ yellow:new THREE.MeshStandardMaterial({color:0xd6a832,roughness:.75}),
+ glass:new THREE.MeshStandardMaterial({color:0x83aab3,metalness:.25,roughness:.2,transparent:true,opacity:.45})
+};
+const colliders=[];
+function block(x,y,z,w,h,d,mat,collide=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);if(collide)colliders.push({x,z,w,d});return m}
+function floor(x,z,w,d,mat){const m=new THREE.Mesh(new THREE.BoxGeometry(w,.22,d),mat);m.position.set(x,-.12,z);m.receiveShadow=true;scene.add(m)}
+floor(0,0,60,60,mats.concrete);
+// Concrete expansion joints and painted lane markings
+for(let x=-27;x<=27;x+=9)block(x,.006,0,.07,.012,58,mats.dark,false);
+for(let z=-27;z<=27;z+=9)block(0,.008,z,58,.012,.07,mats.dark,false);
+for(let x=-22;x<=22;x+=11){block(x,.015,0,.16,.02,43,mats.yellow,false)}
+// Perimeter walls, retaining the arena footprint
+block(0,2,-29,60,4,1,mats.wall);block(0,2,29,60,4,1,mats.wall);block(-29,2,0,1,4,60,mats.wall);block(29,2,0,1,4,60,mats.wall);
+// Main warehouse
+block(0,3,-20,22,6,1,mats.dark);block(-10,3,-13,1,6,14,mats.wall);block(10,3,-13,1,6,14,mats.wall);block(0,6,-13,22,.6,14,mats.dark);
+for(let x=-8;x<=8;x+=4){block(x,3,-12,.22,6,.25,mats.metal,false);block(x,5.6,-12,2.5,.12,.3,mats.yellow,false)}
+// Warehouse loading bays
+for(let x of [-6,0,6]){block(x,1.65,-11.35,3.8,3.1,.12,mats.dark,false);block(x,1.45,-11.25,2.8,2.4,.15,mats.glass,false)}
+// Shipping containers: corrugated side ribs
+function container(x,z,mat,w=9){block(x,1.35,z,w,2.7,3.2,mat);for(let i=-w/2+.35;i<w/2;i+=.55)block(x+i,1.35,z+1.63,.055,2.55,.06,mats.dark,false);block(x,2.74,z, w,.12,3.25,mats.metal,false);block(x,0,z,w,.12,3.25,mats.dark,false)}
+container(-17,-9,mats.orange,9);container(17,-9,mats.blue,9);container(-17,10,mats.blue,9);container(17,10,mats.orange,9);
+// Central cargo stacks and low cover
+container(-8,1,mats.yellow,7);container(8,-1,mats.blue,7);
+block(0,0.65,9,5,1.3,2.2,mats.dark);block(-5,.55,19,4,1.1,2,mats.orange);block(5,.55,19,4,1.1,2,mats.blue);
+// Elevated metal catwalk at the rear with supports and railings
+block(0,4.2,-4,17,.22,2.2,mats.metal);
+for(let x of [-8,-4,0,4,8])block(x,2.1,-4,.22,4.2,.22,mats.dark);
+for(let x=-8;x<=8;x+=1)block(x,4.85,-5.05,.08,.85,.08,mats.yellow,false);
+block(0,4.85,-5.05,17,.08,.08,mats.yellow,false);
+// Side stair-like platforms
+for(let i=0;i<5;i++){block(-12+i*.8,.35+i*.34,1+i*.7,2,.7+i*.68,2,mats.dark,false);block(12-i*.8,.35+i*.34,1+i*.7,2,.7+i*.68,2,mats.dark,false)}
+// Ventilation units, pipes, pallets and warning posts
+for(let x of [-22,22]){block(x,2,0,2.4,4,2,mats.dark);block(x,4.1,0,2.8,.18,2.4,mats.metal,false);for(let j=0;j<5;j++)block(x-0.8+j*.4,2,1.04,.08,2.8,.08,mats.metal,false)}
+for(let x of [-3,3]){block(x,.45,-1,2.6,.9,1.5,mats.orange);for(let j=-1;j<=1;j++)block(x+j*.7,.95,-1,.08,.08,1.55,mats.dark,false)}
+// Light poles and overhead lamps
+for(let x of [-23,23])for(let z of [-20,20]){block(x,4,z,.18,8,.18,mats.dark,false);block(x,8,z,.8,.18,.5,mats.yellow,false);const l=new THREE.PointLight(0xffd69a,18,18);l.position.set(x,7.5,z);scene.add(l)}
+// Industrial signage panels
+block(0,3,-28.35,10,1.1,.12,mats.dark,false);block(0,3,-28.25,9.5,.75,.08,mats.orange,false);
+// Background skyline silhouettes
+for(let i=0;i<16;i++){const x=-48+i*6;const h=8+(i*7%13);const m=new THREE.Mesh(new THREE.BoxGeometry(4,h,4),mats.dark);m.position.set(x,h/2,-48);scene.add(m)}
+// Spawn safe zone markings
+for(const z of [-23,23]){const ring=new THREE.Mesh(new THREE.RingGeometry(2.2,2.35,48),new THREE.MeshBasicMaterial({color:z>0?0x38bdf8:0xff526f,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(0,.025,z);scene.add(ring)}
+let yaw=0,pitch=0,keys={},vy=0,onGround=true,locked=false;const velocity=new THREE.Vector3();
+const start=document.getElementById('start');
+document.getElementById('enter').onclick=()=>renderer.domElement.requestPointerLock();
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;start.style.display=locked?'none':'grid'});
+document.addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.002;pitch=Math.max(-1.35,Math.min(1.35,pitch-e.movementY*.002));camera.rotation.set(pitch,yaw,0)});
+document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'&&onGround){vy=7.5;onGround=false}});
+document.addEventListener('keyup',e=>keys[e.code]=false);
+function collides(x,z){return colliders.some(c=>Math.abs(x-c.x)<c.w/2+.42&&Math.abs(z-c.z)<c.d/2+.42)}
+let prev=performance.now();
+function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-prev)/1000,.04);prev=now;
+if(locked){const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));const wish=new THREE.Vector3();if(keys.KeyW)wish.add(forward);if(keys.KeyS)wish.sub(forward);if(keys.KeyD)wish.add(right);if(keys.KeyA)wish.sub(right);if(wish.lengthSq())wish.normalize().multiplyScalar(8*dt);
+const nx=camera.position.x+wish.x,nz=camera.position.z+wish.z;if(!collides(nx,camera.position.z))camera.position.x=nx;if(!collides(camera.position.x,nz))camera.position.z=nz;
+vy-=19*dt;camera.position.y+=vy*dt;if(camera.position.y<1.7){camera.position.y=1.7;vy=0;onGround=true}
+camera.position.x=THREE.MathUtils.clamp(camera.position.x,-27,27);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-27,27);
+}
+renderer.render(scene,camera)}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
