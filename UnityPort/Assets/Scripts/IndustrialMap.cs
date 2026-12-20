@@ -33,7 +33,7 @@ public class IndustrialMap : MonoBehaviour
         floor.name = "Industrial concrete floor";
         floor.transform.position = Vector3.zero;
         floor.transform.localScale = new Vector3(6f, 1f, 6f);
-        floor.renderer.material = concrete;
+        floor.GetComponent<Renderer>().material = concrete;
 
         AddBox("North perimeter", new Vector3(0, 2, -25), new Vector3(50, 4, 1), concrete);
         AddBox("South perimeter", new Vector3(0, 2, 25), new Vector3(50, 4, 1), concrete);
@@ -119,7 +119,7 @@ public class IndustrialMap : MonoBehaviour
         obj.name = objectName;
         obj.transform.position = position;
         obj.transform.localScale = size;
-        obj.renderer.material = material;
+        obj.GetComponent<Renderer>().material = material;
         obj.isStatic = true;
         return obj;
     }
