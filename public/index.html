@@ -2123,10 +2123,12 @@ function createBot(x, z) {
   const cBelt = 0x523928;
   const cGear = 0x22252a;
   const mats = [];
+  const partMeshes = [];
   function part(geo, color, px, py, pz) {
     const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.75 });
     mats.push(mat);
     const m = new THREE.Mesh(geo, mat);
+    partMeshes.push(m);
     m.position.set(px, py, pz);
     m.castShadow = true;
     g.add(m);
@@ -2163,7 +2165,7 @@ function createBot(x, z) {
   g.position.set(x, 0, z);
   scene.add(g);
   const bot = {
-    id, mesh: g, body, head, mats,
+    id, mesh: g, body, head, mats, partMeshes,
     origColors: mats.map(m => m.color.getHex()),
     hp: 100, alive: true, kills: 0, deaths: 0, hs: 0, name: 'BOT_' + id,
     tx: x + (Math.random() - 0.5) * 10, tz: z + (Math.random() - 0.5) * 10,
@@ -2208,7 +2210,7 @@ function killBot(bot, wepName = 'AWP', killMeta = {}) {
     bot._chamsOn = undefined;
     if (wallhack) {
       if (!occludedOnly) setWH(bot, true);
-      else setWH(bot, !hasLOS(playerPos.x, playerPos.z, sp[0], sp[1]));
+      else applyBotChams(bot);
     } else setWH(bot, false);
   }, 2800 + Math.random() * 1800);
 }
@@ -2317,10 +2319,7 @@ function menuToggle(what) {
     if (wallhack) bots.forEach(b => {
       if (!b.alive) return;
       if (!occludedOnly) setWH(b, true);
-      else {
-        const vis = hasLOS(playerPos.x, playerPos.z, b.mesh.position.x, b.mesh.position.z);
-        setWH(b, !vis);
-      }
+      else applyBotChams(b);
     });
   }
   if (what === 'rage') {
@@ -2351,8 +2350,7 @@ function setChamsColor(hex, el) {
   if (wallhack) {
     if (!onlineMode) bots.forEach(bot => {
       if (!bot.alive) return;
-      const should = !occludedOnly || !hasLOS(playerPos.x, playerPos.z, bot.mesh.position.x, bot.mesh.position.z);
-      if (should) setWH(bot, true);
+      applyBotChams(bot);
     });
   }
 }
@@ -2366,15 +2364,54 @@ function toggleWH() {
   bots.forEach(b => {
     if (!wallhack) { setWH(b, false); return; }
     if (!occludedOnly) setWH(b, true);
-    else {
-      const vis = hasLOS(playerPos.x, playerPos.z, b.mesh.position.x, b.mesh.position.z);
-      setWH(b, !vis);
-    }
+    else applyBotChams(b);
   });
 }
+const chamsRaycaster = new THREE.Raycaster();
+const chamsWorldPoint = new THREE.Vector3();
+const chamsDirection = new THREE.Vector3();
+const chamsLocalSamples = [
+  [0, 0, 0], [-0.32, 0, 0], [0.32, 0, 0],
+  [0, 0.32, 0], [0, -0.32, 0], [0, 0, -0.32], [0, 0, 0.32]
+];
+function isBotPartOccluded(mesh) {
+  mesh.updateWorldMatrix(true, false);
+  const box = mesh.geometry.boundingBox || (mesh.geometry.computeBoundingBox(), mesh.geometry.boundingBox);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const samples = [
+    center,
+    new THREE.Vector3(center.x - size.x * 0.38, center.y, center.z),
+    new THREE.Vector3(center.x + size.x * 0.38, center.y, center.z),
+    new THREE.Vector3(center.x, center.y - size.y * 0.38, center.z),
+    new THREE.Vector3(center.x, center.y + size.y * 0.38, center.z),
+    new THREE.Vector3(center.x, center.y, center.z - size.z * 0.38),
+    new THREE.Vector3(center.x, center.y, center.z + size.z * 0.38)
+  ];
+  for (const localPoint of samples) {
+    chamsWorldPoint.copy(localPoint);
+    mesh.localToWorld(chamsWorldPoint);
+    chamsDirection.subVectors(chamsWorldPoint, camera.position);
+    const distance = chamsDirection.length();
+    if (distance < 0.1) continue;
+    chamsDirection.normalize();
+    chamsRaycaster.set(camera.position, chamsDirection);
+    chamsRaycaster.near = 0.05;
+    chamsRaycaster.far = Math.max(0.05, distance - 0.08);
+    if (chamsRaycaster.intersectObjects(wallMeshes, false).length > 0) return true;
+  }
+  return false;
+}
+function applyBotChams(bot) {
+  if (!wallhack) { setWH(bot, false); return; }
+  if (!occludedOnly) { setWH(bot, true); return; }
+  const states = bot.partMeshes.map(mesh => isBotPartOccluded(mesh));
+  setWH(bot, states);
+}
 function setWH(bot, on) {
+  const states = Array.isArray(on) ? on : bot.mats.map(() => !!on);
   bot.mats.forEach((m, i) => {
-    if (on) {
+    if (states[i]) {
       m.color.setHex(chamsColor);
       m.emissive.setHex(chamsEmissive);
       m.emissiveIntensity = 0.75;
@@ -2389,10 +2426,11 @@ function setWH(bot, on) {
       m.opacity = 1;
       m.depthTest = true;
     }
+    m.needsUpdate = true;
   });
-  bot.mesh.renderOrder = on ? 999 : 0;
-  bot.mesh.traverse(c => { if (c.isMesh) c.renderOrder = on ? 999 : 0; });
-  bot._chamsOn = !!on;
+  bot.mesh.renderOrder = states.some(Boolean) ? 999 : 0;
+  bot.partMeshes.forEach((mesh, i) => { mesh.renderOrder = states[i] ? 999 : 0; });
+  bot._chamsOn = states.join('');
 }
 
 // ========== 2D BOX ESP RENDERER ==========
@@ -2976,9 +3014,7 @@ function animate() {
     if (wallhack && occludedOnly) {
       bots.forEach(bot => {
         if (!bot.alive) return;
-        const visible = hasLOS(playerPos.x, playerPos.z, bot.mesh.position.x, bot.mesh.position.z);
-        const want = !visible;
-        if (bot._chamsOn !== want) setWH(bot, want);
+        applyBotChams(bot);
       });
     }
     drawESP();
