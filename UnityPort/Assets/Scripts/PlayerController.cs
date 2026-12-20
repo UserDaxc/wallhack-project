@@ -15,7 +15,7 @@ public class PlayerController : MonoBehaviour
     private float yaw;
     private float pitch;
 
-    void Start()
+    void Awake()
     {
         controller = GetComponent<CharacterController>();
         if (playerCamera == null)
@@ -25,6 +25,10 @@ public class PlayerController : MonoBehaviour
             cam.transform.localPosition = new Vector3(0, 1.55f, 0);
             playerCamera = cam.AddComponent<Camera>();
         }
+    }
+
+    void Start()
+    {
         Screen.lockCursor = true;
         Screen.showCursor = false;
     }
